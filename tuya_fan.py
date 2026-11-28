@@ -350,7 +350,7 @@ class TuyaPowerSwitch(udi_interface.Node):
         self._worker.submit(lambda: self._set(False))
 
     def query_command(self, command):
-        self._worker.submit_poll(self.query)
+        self._worker.submit_ordered(self.query)
 
     commands = {
         "DON": switch_on,
