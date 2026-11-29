@@ -256,7 +256,7 @@ Configuration is stored in PG3x Custom Parameters rather than in this repository
 
 ## Version
 
-Current version: 1.4.8
+Current version: 1.4.9
 
 Version 1.4.3 automatically repairs backup read permissions on existing HTTPS administrator credential files at web-server startup.
 
@@ -514,3 +514,18 @@ Restart the node server after updating device IP addresses.
 Multiple IP updates can be completed before a single restart.
 
 See PLUGIN_GUIDE.html for detailed instructions.
+
+
+### Version 1.4.9 — Device Name Synchronization
+
+When a configured device is renamed in Smart Life, retrieve the
+cloud devices in the plugin's web configuration interface.
+An **Update Name** button appears next to devices whose cloud
+name differs from their configured name.
+
+Clicking Update Name updates the saved configuration and immediately
+renames the existing IoX node without requiring a plugin restart.
+
+The existing node address, device credentials, and associated IoX
+programs are preserved. No additional automatic cloud polling
+is required.

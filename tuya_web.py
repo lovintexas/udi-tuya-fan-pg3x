@@ -414,6 +414,28 @@ def get_inventory():
 
 
 
+class NameUpdateRequest(BaseModel):
+    address: str
+    id: str
+    old_name: str
+    name: str
+
+
+@app.post("/api/update_name", dependencies=[Depends(authenticate)])
+def update_device_name(r: NameUpdateRequest):
+    from tuya_config_bridge import request_bridge
+    with lock:
+        try:
+            result = request_bridge(BASE, "rename_node", params={
+                "address": r.address, "id": r.id,
+                "old_name": r.old_name, "name": r.name
+            })
+        except Exception as ex:
+            raise HTTPException(409, str(ex))
+        return {"ok": True, **result,
+                "message": "Name saved and IoX rename requested. Verify in IoX."}
+
+
 class IPUpdateRequest(BaseModel):
     address: str
     id: str
@@ -2527,6 +2549,18 @@ function render(){
    const info=configuredDevices.get(d.id);
    const discovered=lanRecords.find(x=>x.id===d.id);
 
+   const cloud=cloudRecords.find(x=>x.id===d.id);
+   const newName=String(cloud?.name||"").trim();
+   if(!info.pendingRestart && newName && newName!==info.name){
+    const updateName=document.createElement("button");
+    updateName.textContent="Update Name";
+    updateName.className="primary";
+    updateName.style.marginLeft="6px";
+    updateName.title="Saved name: "+info.name+" — Cloud name: "+newName;
+    updateName.onclick=()=>updateDeviceName(info,newName,updateName);
+    td.appendChild(updateName);
+   }
+
    if(info.ip && discovered && discovered.ip &&
       info.ip!==discovered.ip){
     const update=document.createElement("button");
@@ -2593,6 +2627,27 @@ async function deleteHtmlDevice(info){
   await refreshAfterChange(result.message);
  }catch(e){
   status("Deletion failed: "+e.message,true);
+ }
+}
+
+async function updateDeviceName(info,newName,btn){
+ if(!confirm("Rename "+info.name+" to "+newName+"?\n\n"+
+  "The existing IoX node address will be preserved."))return;
+ btn.disabled=true;
+ try{
+  status("Saving name and requesting IoX rename...",false,true);
+  const result=await request("/api/update_name",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({address:info.address,id:info.id,
+    old_name:info.name,name:newName})
+  });
+  await loadInventory();
+  status(result.message);
+ }catch(e){
+  status("Name update failed: "+e.message,true);
+ }finally{
+  btn.disabled=false;
  }
 }
 

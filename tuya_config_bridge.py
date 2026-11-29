@@ -33,6 +33,11 @@ class BridgeHandler(socketserver.StreamRequestHandler):
                     raise RuntimeError("Restart callback unavailable")
                 result = self.server.restart_callback()
 
+            elif action == "rename_node":
+                if self.server.rename_callback is None:
+                    raise RuntimeError("Rename callback unavailable")
+                result = self.server.rename_callback(request.get("params"))
+
             elif action == "delete_node":
                 if self.server.delete_callback is None:
                     raise RuntimeError("Deletion callback unavailable")
@@ -61,7 +66,7 @@ class BridgeServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
 def start_bridge(
     base, config_sync, polyglot,
-    delete_callback=None, restart_callback=None
+    delete_callback=None, restart_callback=None, rename_callback=None
 ):
     path = Path(base) / SOCKET_NAME
 
@@ -75,6 +80,7 @@ def start_bridge(
 
     server.config_sync = config_sync
     server.polyglot = polyglot
+    server.rename_callback = rename_callback
     server.delete_callback = delete_callback
     server.restart_callback = restart_callback
 

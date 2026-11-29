@@ -1158,6 +1158,60 @@ def delete_node_done(result):
         event.set()
 
 
+def rename_tuya_node(request):
+    address = request["address"]
+    device_id = request["id"]
+    old_name = request["old_name"]
+    name = request["name"].strip()
+    if address not in {
+        f"{kind}{n}" for kind in ("fan", "switch", "outlet", "dehumidifier")
+        for n in range(1, 17)
+    } or not name or any(ord(c) < 32 for c in name):
+        raise ValueError("Invalid node address or name")
+
+    base = Path(__file__).resolve().parent
+    inventory_file = base / "tuya_inventory.json"
+    inventory = json.loads(inventory_file.read_text())
+    matches = [d for d in inventory["devices"] if d["address"] == address]
+    if len(matches) != 1 or matches[0]["id"] != device_id:
+        raise ValueError("Live device identity has changed")
+    item = matches[0]
+    if item["name"] != old_name:
+        raise ValueError("Live device name has changed; refresh and retry")
+    node = polyglot.nodes_internal.get(address)
+    if node is None:
+        raise LookupError("IoX node not found")
+    replacements = base / "tuya_replacements.json"
+    if replacements.exists() and any(
+        d.get("address") == address
+        for d in json.loads(replacements.read_text()).get("replacements", [])
+    ):
+        raise ValueError("Resolve pending replacement before renaming")
+
+    params = config_sync.snapshot(timeout=15)
+    if params.get(address + "_id") != device_id:
+        raise ValueError("Device is not configured in matching custom parameters")
+    saved_name = str(params.get(address + "_name", "")).strip()
+    if saved_name not in (old_name, name):
+        raise ValueError("Saved name has changed; resolve pending configuration first")
+    if saved_name != name:
+        params[address + "_name"] = name
+        config_sync.save(polyglot, params, timeout=15)
+
+    # renameNode sends the IoX command but provides no acknowledgement.
+    polyglot.renameNode(address, name)
+    if node.name != name:
+        raise RuntimeError("Local rename did not complete")
+    if hasattr(node, "_worker"):
+        node._worker.name = name
+    item["name"] = name
+    temp_file = inventory_file.with_suffix(".rename.tmp")
+    temp_file.write_text(json.dumps(inventory, indent=2))
+    os.chmod(temp_file, 0o600)
+    temp_file.replace(inventory_file)
+    return {"address": address, "name": name, "old_name": old_name}
+
+
 def delete_tuya_node(address):
     valid_types = ("fan", "switch", "outlet", "dehumidifier")
 
@@ -1402,7 +1456,7 @@ if __name__ == "__main__":
             polyglot.uuid, polyglot.profileNum
         )
 
-        polyglot.start("1.4.8")
+        polyglot.start("1.4.9")
 
         polyglot.subscribe(
             polyglot.CUSTOMPARAMS,
@@ -1452,7 +1506,8 @@ if __name__ == "__main__":
             config_sync,
             polyglot,
             delete_callback=delete_tuya_node,
-            restart_callback=restart_tuya_node_server
+            restart_callback=restart_tuya_node_server,
+            rename_callback=rename_tuya_node
         )
         LOGGER.info("Tuya configuration bridge started")
 

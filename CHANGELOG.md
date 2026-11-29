@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.9
+
+- Added Update Name button to synchronize renamed Smart Life devices with IoX.
+- Device names are updated immediately without requiring a plugin restart.
+- Existing node addresses and associated IoX programs are preserved.
+- Improved manual Poll Device command ordering for switches and outlets.
+
 ## 1.4.8
 
 - Added optional cross-subnet and VLAN discovery using authenticated TCP connections on port 6668.
