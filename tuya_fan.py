@@ -10,6 +10,7 @@ import sys
 import atexit
 import tinytuya
 import udi_interface
+import markdown2
 
 LOGGER = udi_interface.LOGGER
 
@@ -1487,6 +1488,11 @@ if __name__ == "__main__":
             polyglot.DELNODEDONE,
             delete_node_done
         )
+
+        configuration_help = Path(__file__).resolve().parent / "configdoc.md"
+        if configuration_help.is_file():
+            cfgdoc = markdown2.markdown_path(str(configuration_help))
+            polyglot.setCustomParamsDoc(cfgdoc)
 
         polyglot.ready()
         polyglot.updateProfile()
