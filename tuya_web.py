@@ -781,6 +781,8 @@ class DeleteDeviceRequest(BaseModel):
 
 @app.post("/api/delete", dependencies=[Depends(authenticate)])
 def delete_device(r: DeleteDeviceRequest):
+    from tuya_config_bridge import request_bridge
+
     valid_types = ("fan", "switch", "outlet", "dehumidifier", "light")
     if not isinstance(r.address, str) or not any(
         r.address == f"{device_type}{n}"
@@ -2424,7 +2426,13 @@ function render(){
   const cb=document.createElement("input");
   cb.type="checkbox";
   cb.checked=selectedDevices.has(d.id);
-  const configured=configuredDevices.has(d.id);
+  const configuredInfo=configuredDevices.get(d.id);
+  const configured=!!configuredInfo;
+  const configuredType=configured
+   ? ["Fan","Switch","Outlet","Dehumidifier","Light"].find(
+      type=>type.toLowerCase()===String(configuredInfo.type).toLowerCase()
+     )
+   : null;
   cb.disabled=!!replacementTarget||!inventoryLoaded||configured||
     !(d.id&&d.ip&&d.version&&d.key);
   if(configured)selectedDevices.delete(d.id);
@@ -2437,7 +2445,7 @@ function render(){
   tr.appendChild(selectTd);
 
   const nameTd=document.createElement("td");
-  const initialType=deviceTypes.get(d.id)||detectDeviceType(d);
+  const initialType=configuredType||deviceTypes.get(d.id)||detectDeviceType(d);
   const icon=deviceIcon(initialType);
   nameTd.appendChild(icon);
   nameTd.appendChild(document.createTextNode(d.name||"Unnamed"));
@@ -2451,8 +2459,11 @@ function render(){
    option.textContent=type==="Switch"?"Power Monitor":type;
    typeSelect.appendChild(option);
   }
-  const detected=deviceTypes.get(d.id)||detectDeviceType(d);
-  typeSelect.value=detected;
+  typeSelect.value=initialType;
+  typeSelect.disabled=configured;
+  if(configured){
+   typeSelect.title="Configured device type. Remove and reconfigure the device to change its type.";
+  }
   typeSelect.onchange=()=>{
    deviceTypes.set(d.id,typeSelect.value);
    const currentIcon=nameTd.querySelector(".device-icon");
@@ -2463,7 +2474,6 @@ function render(){
   addCell(tr,d.id);
   addCell(tr,d.ip);
   addCell(tr,d.version);
-  const configuredInfo=configuredDevices.get(d.id);
   addCell(tr,configured
    ? d.source+(configuredInfo.pendingRestart
       ? " — Saved — Restart Required"

@@ -297,7 +297,15 @@ Configuration is stored in PG3x Custom Parameters rather than in this repository
 
 ## Version
 
-Current version: 1.5.0
+### Version 1.5.1
+
+- Fixed device deletion failure caused by a missing configuration bridge import.
+- Configured devices now display their actual saved device type.
+- Device type selection is disabled for configured devices.
+- Changing a configured device type requires deleting and re-adding the device.
+- Automatic type detection remains available for unconfigured devices.
+
+Current version: 1.5.1
 
 Version 1.4.3 automatically repairs backup read permissions on existing HTTPS administrator credential files at web-server startup.
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1
+
+- Fixed device deletion failure caused by an undefined request_bridge reference.
+- Corrected configured device type display and icons.
+- Disabled device type selection for configured devices.
+- Preserved automatic detection for unconfigured devices.
+- Verified device deletion, persistent configuration removal, and reinstallation on eisy.
+
 ## 1.5.0
 
 - Added initial Tuya Type B RGB/CCT smart light support.

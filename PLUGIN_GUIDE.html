@@ -36,6 +36,16 @@ footer{padding:0 22px 35px;color:var(--muted);font-size:13px}@media(max-width:65
 <div class="callout ok"><strong>Smart Life / Tuya:</strong> devices are initially paired and associated with a Smart Life or Tuya account. After the Device ID and Local Key are obtained, normal plugin operation is local.</div>
 </section>
 
+<section class="card"><h2>Version 1.5.1 — Device Configuration Fixes</h2>
+<ul>
+<li>Fixed device deletion failure caused by a missing configuration bridge import.</li>
+<li>Configured devices display their actual saved device type.</li>
+<li>Device type selection is disabled for configured devices.</li>
+<li>To change a device type, delete and reconfigure the device. Existing IoX program references may need updating.</li>
+<li>Automatic type detection remains available for unconfigured devices.</li>
+</ul>
+</section>
+
 <section class="card"><h2>Version 1.5.0 — Smart Color Lights</h2>
 <p>Initial support for compatible Tuya Type B RGB/CCT smart lights.</p>
 <p>Select <strong>Light</strong> in the web configuration interface.
@@ -610,7 +620,7 @@ Done.</code></pre>
 </section>
 
 <section class="card"><h2>Version</h2>
-<p><strong>Current version: 1.5.0</strong></p>
+<p><strong>Current version: 1.5.1</strong></p>
 <p class="small">Version 1.4.9 adds live device name synchronization and improved manual device polling.</p>
 <p class="small">Version 1.4.7 adds downloadable device DPS JSON diagnostics through the HTTPS configuration interface.</p>
 <p class="small">Version 1.4.3 automatically repairs eisy-ui backup read permissions on existing administrator credential files.</p>
