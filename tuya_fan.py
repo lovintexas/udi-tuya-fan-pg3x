@@ -455,6 +455,266 @@ class TuyaOutlet(udi_interface.Node):
     }
 
 
+
+class TuyaColorLight(udi_interface.Node):
+
+    id = "tuyacolorlight"
+
+    MODES = ("white", "colour", "scene", "music")
+
+    drivers = [
+        {"driver": "ST",  "value": 0, "uom": 25},
+        {"driver": "GV1", "value": 0, "uom": 51},
+        {"driver": "GV2", "value": 0, "uom": 51},
+        {"driver": "GV3", "value": 0, "uom": 14},
+        {"driver": "GV4", "value": 0, "uom": 51},
+        {"driver": "GV5", "value": 4, "uom": 25},
+        {"driver": "GV6", "value": 0, "uom": 58},
+        {"driver": "GV7", "value": 0, "uom": 25},
+    ]
+
+    def __init__(self, polyglot, primary, address, name,
+                 device_id, ip, key, version="3.3"):
+        super().__init__(polyglot, primary, address, name)
+
+        self.device_id = device_id
+        self.ip = ip
+        self.key = key
+        self.version = float(version)
+
+        self.device = tinytuya.Device(
+            self.device_id, self.ip, self.key
+        )
+        self.device.set_version(self.version)
+        self.device.set_socketTimeout(3)
+        self.device.set_socketRetryLimit(1)
+
+        self._worker = TuyaWorker(self.name)
+
+    @staticmethod
+    def _decode_hsv(value):
+        if not isinstance(value, str) or len(value) != 12:
+            raise ValueError("Invalid Type B HSV value")
+
+        h, s, v = tinytuya.BulbDevice.hexvalue_to_hsv(
+            value, "hsv16"
+        )
+
+        if not all(0 <= x <= 1 for x in (h, s, v)):
+            raise ValueError("HSV value out of range")
+
+        return h, s, v
+
+    @staticmethod
+    def _encode_hsv(h, s, v):
+        return tinytuya.BulbDevice.hsv_to_hexvalue(
+            h, s, v, "hsv16"
+        )
+
+    def _read_dps(self):
+        result = self.device.status()
+
+        if not isinstance(result, dict) or "Error" in result:
+            raise RuntimeError("Invalid device status")
+
+        dps = result.get("dps")
+
+        if not isinstance(dps, dict):
+            raise RuntimeError("Missing DPS")
+
+        if not isinstance(dps.get("20"), bool):
+            raise RuntimeError("Invalid light power status")
+
+        if not isinstance(dps.get("21"), str):
+            raise RuntimeError("Invalid light mode")
+
+        for dp in ("22", "23"):
+            value = dps.get(dp)
+            if type(value) is not int or not 0 <= value <= 1000:
+                raise RuntimeError("Invalid light DPS " + dp)
+
+        self._decode_hsv(dps.get("24"))
+
+        return dps
+
+    def query(self, command=None):
+        try:
+            dps = self._read_dps()
+            mode = dps["21"]
+            h, s, v = self._decode_hsv(dps["24"])
+
+            self.setDriver("ST", int(dps["20"]))
+
+            if mode == "colour":
+                self.setDriver("GV1", round(v * 100))
+            elif mode == "white":
+                self.setDriver("GV1", round(dps["22"] / 10))
+
+            self.setDriver("GV2", round(dps["23"] / 10))
+            self.setDriver("GV3", round(h * 360))
+            self.setDriver("GV4", round(s * 100))
+
+            mode_index = (
+                self.MODES.index(mode)
+                if mode in self.MODES else 4
+            )
+            self.setDriver("GV5", mode_index)
+
+            timer = dps.get("26")
+            if type(timer) is int and 0 <= timer <= 86400:
+                self.setDriver("GV6", timer)
+
+            self.setDriver("GV7", 1)
+            LOGGER.debug(f"{self.name}: DPS {dps}")
+            return True
+
+        except Exception as ex:
+            self.setDriver("GV7", 0)
+            LOGGER.error(f"{self.name}: query failed: {ex}")
+            return False
+
+    def _write_dps(self, values):
+        try:
+            result = self.device.set_multiple_values(values)
+
+            if isinstance(result, dict) and "Error" in result:
+                LOGGER.error(
+                    f"{self.name}: command rejected: {result}"
+                )
+
+            return self.query()
+
+        except Exception as ex:
+            self.setDriver("GV7", 0)
+            LOGGER.error(f"{self.name}: command failed: {ex}")
+            return False
+
+    def _set_brightness(self, value):
+        if value == 0:
+            return self._write_dps({"20": False})
+
+        dps = self._read_dps()
+
+        if dps["21"] == "colour":
+            h, s, v = self._decode_hsv(dps["24"])
+            return self._write_dps({
+                "20": True,
+                "21": "colour",
+                "24": self._encode_hsv(h, s, value / 100)
+            })
+
+        return self._write_dps({
+            "20": True,
+            "21": "white",
+            "22": max(10, value * 10)
+        })
+
+    def _set_color_component(self, component, value):
+        dps = self._read_dps()
+        h, s, v = self._decode_hsv(dps["24"])
+
+        if component == "hue":
+            h = value / 360
+        else:
+            s = value / 100
+
+        if dps["21"] == "white":
+            v = dps["22"] / 1000
+
+        return self._write_dps({
+            "20": True,
+            "21": "colour",
+            "24": self._encode_hsv(h, s, max(0.01, v))
+        })
+
+    def _queue(self, operation):
+        def execute():
+            try:
+                operation()
+            except Exception as ex:
+                self.setDriver("GV7", 0)
+                LOGGER.error(f"{self.name}: command failed: {ex}")
+
+        self._worker.submit_ordered(execute)
+
+    def _queue_value(self, command, minimum, maximum, operation):
+        try:
+            value = float(command["value"])
+
+            if not minimum <= value <= maximum:
+                raise ValueError("Value out of range")
+
+            value = round(value)
+
+        except (KeyError, TypeError, ValueError) as ex:
+            LOGGER.error(f"{self.name}: invalid command: {ex}")
+            return
+
+        self._queue(lambda: operation(value))
+
+    def switch_on(self, command):
+        self._queue(lambda: self._write_dps({"20": True}))
+
+    def switch_off(self, command):
+        self._queue(lambda: self._write_dps({"20": False}))
+
+    def set_brightness(self, command):
+        self._queue_value(command, 0, 100, self._set_brightness)
+
+    def set_color_temp(self, command):
+        self._queue_value(
+            command, 0, 100,
+            lambda value: self._write_dps({
+                "20": True,
+                "21": "white",
+                "23": value * 10
+            })
+        )
+
+    def set_hue(self, command):
+        self._queue_value(
+            command, 0, 360,
+            lambda value: self._set_color_component("hue", value)
+        )
+
+    def set_saturation(self, command):
+        self._queue_value(
+            command, 0, 100,
+            lambda value: self._set_color_component("saturation", value)
+        )
+
+    def set_mode(self, command):
+        self._queue_value(
+            command, 0, 2,
+            lambda value: self._write_dps({
+                "20": True,
+                "21": self.MODES[value]
+            })
+        )
+
+    def set_timer(self, command):
+        self._queue_value(
+            command, 0, 86400,
+            lambda value: self._write_dps({"26": value})
+        )
+
+    def query_command(self, command):
+        self._worker.submit_ordered(self.query)
+
+    commands = {
+        "DON": switch_on,
+        "DOF": switch_off,
+        "SET_BRIGHTNESS": set_brightness,
+        "SET_COLOR_TEMP": set_color_temp,
+        "SET_HUE": set_hue,
+        "SET_SATURATION": set_saturation,
+        "SET_MODE": set_mode,
+        "SET_TIMER": set_timer,
+        "QUERY": query_command,
+        "POLLDEVICE": query_command,
+    }
+
+
 class TuyaDehumidifier(udi_interface.Node):
     id = "tuyadehumidifier"
     drivers = [
@@ -611,6 +871,7 @@ class Controller(udi_interface.Node):
         self.switches = []
         self.outlets = []
         self.dehumidifiers = []
+        self.lights = []
         self.params = {}
 
     def configure(self, params):
@@ -771,6 +1032,30 @@ class Controller(udi_interface.Node):
                     })
 
 
+            light_configs = []
+            for num in range(1, 17):
+                prefix = f"light{num}_"
+                name = self.params.get(prefix + "name")
+                device_id = self.params.get(prefix + "id")
+                ip = self.params.get(prefix + "ip")
+                key = self.params.get(prefix + "key")
+                version = self.params.get(prefix + "version", "3.3")
+                if isinstance(name, str): name = name.strip()
+                if isinstance(device_id, str): device_id = device_id.strip()
+                if isinstance(ip, str): ip = ip.strip()
+                if isinstance(version, str): version = version.strip()
+                values = (name, device_id, ip, key)
+                if any(values) and not all(values):
+                    LOGGER.warning("Incomplete configuration for light%d", num)
+                    continue
+                if all(values):
+                    light_configs.append({
+                        "name": name, "address": f"light{num}",
+                        "id": device_id, "ip": ip, "key": key,
+                        "version": version or "3.3",
+                    })
+
+
             # Merge devices saved by the discovery web interface.
             # PG3x Custom Parameters take precedence.
             config_lists = {
@@ -778,6 +1063,7 @@ class Controller(udi_interface.Node):
                 "switch": switch_configs,
                 "outlet": outlet_configs,
                 "dehumidifier": dehumidifier_configs,
+                "light": light_configs,
             }
 
             json_file = Path(__file__).resolve().parent / "tuya_devices.json"
@@ -933,7 +1219,7 @@ class Controller(udi_interface.Node):
                         "Replacement configuration invalid; using original settings"
                     )
 
-            if not fan_configs and not switch_configs and not outlet_configs and not dehumidifier_configs:
+            if not fan_configs and not switch_configs and not outlet_configs and not dehumidifier_configs and not light_configs:
                 LOGGER.warning(
                     "No complete Tuya device configuration found in Custom Parameters"
                 )
@@ -942,9 +1228,9 @@ class Controller(udi_interface.Node):
                     "Smart Life / Tuya setup required. Configure fan1_* for "
                     "ceiling fans, switch1_* for power-monitoring switches, or "
                     "outlet1_* for simple On/Off outlets, or dehumidifier1_* "
-                    "for dehumidifiers. Each device requires "
+                    "for dehumidifiers, or light1_* for color lights. Each device requires "
                     "name, id, ip, key, and version. Use fan2_*, switch2_*, or "
-                    "outlet2_* for additional devices. Restart the plugin after "
+                    "outlet2_*, dehumidifier2_*, or light2_* for additional devices. Restart the plugin after "
                     "saving changes. See Documentation for instructions on "
                     "obtaining the Tuya Device ID and Local Key."
                 )
@@ -1074,6 +1360,20 @@ class Controller(udi_interface.Node):
                 except Exception:
                     LOGGER.exception("Failed to initialize %s", config["name"])
 
+            for config in light_configs:
+                try:
+                    node = TuyaColorLight(
+                        self.poly, "controller", config["address"], config["name"],
+                        config["id"], config["ip"], config["key"], config["version"]
+                    )
+                    self.poly.addNode(node)
+                    self.lights.append(node)
+                    node._worker.submit_poll(node.query)
+                    LOGGER.info("%s light initialized", config["name"])
+                    time.sleep(1)
+                except Exception:
+                    LOGGER.exception("Failed to initialize %s", config["name"])
+
             try:
                 # Publish a key-free inventory for the discovery web interface.
                 inventory = []
@@ -1127,6 +1427,12 @@ class Controller(udi_interface.Node):
             except Exception:
                 LOGGER.exception("Failed to query %s", node.name)
 
+        for node in self.lights:
+            try:
+                node._worker.submit_poll(node.query)
+            except Exception:
+                LOGGER.exception("Failed to query %s", node.name)
+
     commands = {
         "QUERY": query,
     }
@@ -1165,7 +1471,7 @@ def rename_tuya_node(request):
     old_name = request["old_name"]
     name = request["name"].strip()
     if address not in {
-        f"{kind}{n}" for kind in ("fan", "switch", "outlet", "dehumidifier")
+        f"{kind}{n}" for kind in ("fan", "switch", "outlet", "dehumidifier", "light")
         for n in range(1, 17)
     } or not name or any(ord(c) < 32 for c in name):
         raise ValueError("Invalid node address or name")
@@ -1214,7 +1520,7 @@ def rename_tuya_node(request):
 
 
 def delete_tuya_node(address):
-    valid_types = ("fan", "switch", "outlet", "dehumidifier")
+    valid_types = ("fan", "switch", "outlet", "dehumidifier", "light")
 
     if not isinstance(address, str) or not any(
         address == f"{device_type}{n}"
@@ -1457,7 +1763,7 @@ if __name__ == "__main__":
             polyglot.uuid, polyglot.profileNum
         )
 
-        polyglot.start("1.4.9")
+        polyglot.start("1.5.0")
 
         polyglot.subscribe(
             polyglot.CUSTOMPARAMS,

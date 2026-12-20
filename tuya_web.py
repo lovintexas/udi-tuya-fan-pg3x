@@ -447,7 +447,7 @@ class IPUpdateRequest(BaseModel):
 def update_device_ip(r: IPUpdateRequest):
     valid_addresses = {
         f"{kind}{n}"
-        for kind in ("fan", "switch", "outlet", "dehumidifier")
+        for kind in ("fan", "switch", "outlet", "dehumidifier", "light")
         for n in range(1, 17)
     }
 
@@ -615,6 +615,12 @@ def replace_device(r: ReplacementRequest):
                 raise HTTPException(
                     409, "Replacement device did not return valid DPS"
                 )
+
+            if r.type == "light" and not is_color_light_dps(response["dps"]):
+                raise HTTPException(
+                    409, "Replacement is not a supported Type B color light"
+                )
+
         except HTTPException:
             raise
         except Exception:
@@ -647,7 +653,7 @@ def replace_device(r: ReplacementRequest):
                 409, "Target device is not configured in eisy-ui"
             )
 
-        for device_type in ("fan", "switch", "outlet", "dehumidifier"):
+        for device_type in ("fan", "switch", "outlet", "dehumidifier", "light"):
             for n in range(1, 17):
                 address = f"{device_type}{n}"
                 if address != r.address and params.get(f"{address}_id") == r.id.strip():
@@ -680,7 +686,7 @@ def get_saved_devices():
 
 @app.post("/api/devices", dependencies=[Depends(authenticate)])
 def save_devices(selection: DeviceSelection):
-    allowed = {"fan", "switch", "outlet", "dehumidifier"}
+    allowed = {"fan", "switch", "outlet", "dehumidifier", "light"}
 
     with lock:
         try:
@@ -775,7 +781,7 @@ class DeleteDeviceRequest(BaseModel):
 
 @app.post("/api/delete", dependencies=[Depends(authenticate)])
 def delete_device(r: DeleteDeviceRequest):
-    valid_types = ("fan", "switch", "outlet", "dehumidifier")
+    valid_types = ("fan", "switch", "outlet", "dehumidifier", "light")
     if not isinstance(r.address, str) or not any(
         r.address == f"{device_type}{n}"
         for device_type in valid_types
@@ -953,7 +959,7 @@ def verify_credentials():
             raise HTTPException(503, "Invalid eisy-ui configuration")
 
         configured = {}
-        for kind in ("fan", "switch", "outlet", "dehumidifier"):
+        for kind in ("fan", "switch", "outlet", "dehumidifier", "light"):
             for n in range(1, 17):
                 address = f"{kind}{n}"
                 device_id = str(params.get(f"{address}_id") or "").strip()
@@ -1050,7 +1056,7 @@ def refresh_credentials(request: CredentialRefreshRequest):
     """Refresh selected mismatched local keys from Tuya Cloud."""
     allowed = {
         f"{kind}{n}"
-        for kind in ("fan", "switch", "outlet", "dehumidifier")
+        for kind in ("fan", "switch", "outlet", "dehumidifier", "light")
         for n in range(1, 17)
     }
 
@@ -1404,7 +1410,7 @@ def scan_networks(request: NetworkScanRequest):
                 response = read_eisy_customparams()
                 params = response["data"]
 
-            for kind in ("fan", "switch", "outlet", "dehumidifier"):
+            for kind in ("fan", "switch", "outlet", "dehumidifier", "light"):
                 for n in range(1, 17):
                     address = f"{kind}{n}"
                     device_id = params.get(f"{address}_id")
@@ -1487,6 +1493,37 @@ def scan_networks(request: NetworkScanRequest):
         raise HTTPException(502, "Network discovery failed")
     finally:
         scan_lock.release()
+
+
+
+def is_color_light_dps(dps):
+    """Identify supported Type B RGB/CCT lights."""
+    if not isinstance(dps, dict):
+        return False
+
+    if type(dps.get("20")) is not bool:
+        return False
+
+    if not isinstance(dps.get("21"), str):
+        return False
+
+    for dp in ("22", "23"):
+        value = dps.get(dp)
+        if type(value) is not int or not 0 <= value <= 1000:
+            return False
+
+    hsv = dps.get("24")
+    if not isinstance(hsv, str) or len(hsv) != 12:
+        return False
+
+    if any(c not in "0123456789abcdefABCDEF" for c in hsv):
+        return False
+
+    return (
+        int(hsv[0:4], 16) <= 360
+        and int(hsv[4:8], 16) <= 1000
+        and int(hsv[8:12], 16) <= 1000
+    )
 
 
 class TestDevice(BaseModel):
@@ -2315,6 +2352,7 @@ function addCell(tr,value){
 }
 
 const deviceIcons = {
+ Light:'<path d="M9 18h6M9 21h6M8 15c0-2-3-3-3-7a7 7 0 0 1 14 0c0 4-3 5-3 7l-1 1H9Z"/>',
  Fan:'<circle cx="12" cy="12" r="2"/><path d="M12 10C7 2 2 5 5 10M14 12c8-5 9 2 4 4M11 14c-2 9-9 6-8 1"/>',
  Switch:'<path d="M3 17V7M8 17V12M13 17V4M18 17V9M22 20H2"/>',
  Outlet:'<path d="M8 3v6M16 3v6M7 9h10v4a5 5 0 0 1-10 0V9ZM12 18v3"/>',
@@ -2331,9 +2369,26 @@ function deviceIcon(type){
  return span;
 }
 
+function isColorLightDps(dps){
+ if(!dps || typeof dps!=="object")return false;
+ if(typeof dps["20"]!=="boolean")return false;
+ if(typeof dps["21"]!=="string")return false;
+ if(!["22","23"].every(dp=>
+    Number.isInteger(dps[dp])&&dps[dp]>=0&&dps[dp]<=1000
+ ))return false;
+ const hsv=dps["24"];
+ if(typeof hsv!=="string"||! /^[0-9a-fA-F]{12}$/.test(hsv))return false;
+ return parseInt(hsv.slice(0,4),16)<=360 &&
+        parseInt(hsv.slice(4,8),16)<=1000 &&
+        parseInt(hsv.slice(8,12),16)<=1000;
+}
+
 function detectDeviceType(d){
+ const diagnostic=deviceDiagnostics.get(d.id);
+ if(diagnostic&&isColorLightDps(diagnostic.dps))return "Light";
  const category=String(d.category||"").toLowerCase();
 
+ if(["dj"].includes(category))return "Light";
  if(["fs"].includes(category))return "Fan";
  if(["cs"].includes(category))return "Dehumidifier";
 
@@ -2390,7 +2445,7 @@ function render(){
 
   const typeTd=document.createElement("td");
   const typeSelect=document.createElement("select");
-  for(const type of ["Fan","Switch","Outlet","Dehumidifier"]){
+  for(const type of ["Fan","Switch","Outlet","Dehumidifier","Light"]){
    const option=document.createElement("option");
    option.value=type;
    option.textContent=type==="Switch"?"Power Monitor":type;
@@ -2400,7 +2455,8 @@ function render(){
   typeSelect.value=detected;
   typeSelect.onchange=()=>{
    deviceTypes.set(d.id,typeSelect.value);
-   icon.replaceWith(deviceIcon(typeSelect.value));
+   const currentIcon=nameTd.querySelector(".device-icon");
+   if(currentIcon)currentIcon.replaceWith(deviceIcon(typeSelect.value));
   };
   typeTd.appendChild(typeSelect);
   tr.appendChild(typeTd);
@@ -2503,6 +2559,12 @@ function render(){
      })
     });
     if(result.ok && result.dps){
+     if(!replacementTarget && !configured &&
+        !deviceTypes.has(d.id) && isColorLightDps(result.dps)){
+      typeSelect.value="Light";
+      const currentIcon=nameTd.querySelector(".device-icon");
+      if(currentIcon)currentIcon.replaceWith(deviceIcon("Light"));
+     }
      const diagnostic={
       name:d.name||"Unnamed",
       type:typeSelect.value,
@@ -2828,16 +2890,16 @@ async function saveSelected(){
 }
 
 function previewSelected(){
- const counters={Fan:0,Switch:0,Outlet:0,Dehumidifier:0};
+ const counters={Fan:0,Switch:0,Outlet:0,Dehumidifier:0,Light:0};
  const prefixes={Fan:"fan",Switch:"switch",
-                 Outlet:"outlet",Dehumidifier:"dehumidifier"};
+                 Outlet:"outlet",Dehumidifier:"dehumidifier",Light:"light"};
  const output={};
 
  for(const id of selectedDevices){
   const d=currentDevices.get(id);
   if(!d)continue;
 
-  const type=deviceTypes.get(id)||"Switch";
+  const type=deviceTypes.get(id)||detectDeviceType(d);
   counters[type]++;
 
   if(counters[type]>16){

@@ -36,6 +36,37 @@ footer{padding:0 22px 35px;color:var(--muted);font-size:13px}@media(max-width:65
 <div class="callout ok"><strong>Smart Life / Tuya:</strong> devices are initially paired and associated with a Smart Life or Tuya account. After the Device ID and Local Key are obtained, normal plugin operation is local.</div>
 </section>
 
+<section class="card"><h2>Version 1.5.0 — Smart Color Lights</h2>
+<p>Initial support for compatible Tuya Type B RGB/CCT smart lights.</p>
+<p>Select <strong>Light</strong> in the web configuration interface.
+Compatible devices can also be identified automatically using
+cloud categories and DPS connection-test results.</p>
+<p>Up to 16 color lights are supported independently of other device types.</p>
+<h3>IoX Controls and Status</h3>
+<ul>
+<li>Power On / Off</li>
+<li>Brightness: 0–100% in white and color modes</li>
+<li>White color temperature: 0–100% (warm to cool)</li>
+<li>Hue: 0–360 degrees</li>
+<li>Saturation: 0–100%</li>
+<li>White, Color, and Scene mode selection</li>
+<li>Music mode status reporting</li>
+<li>Countdown timer: 0–86400 seconds</li>
+<li>Online status and manual device polling</li>
+</ul>
+<p>Hue and saturation changes preserve the other color components.
+Zero brightness turns the light off while retaining its settings.
+Scene mode activates the stored device scene.</p>
+<h3>Configuration</h3>
+<p>Use the HTML web interface. Light configuration parameters use
+<code>light1_*</code> through <code>light16_*</code>.
+The default protocol version is <code>3.3</code>.</p>
+<div class="callout"><strong>Testing status:</strong>
+Simulated functional tests passed using DPS data from an A19 bulb.
+Physical hardware testing is pending. Only compatible Type B
+lighting devices are currently supported.</div>
+</section>
+
 <section class="card"><h2>Version 1.4.9 — Device Name Synchronization</h2>
 <p class="lead">Update existing IoX node names to match Smart Life without restarting the plugin.</p>
 <ol>
@@ -202,7 +233,7 @@ python3 tuya_auth.py reset</code></pre>
 <li>Replace or delete managed devices using the available device actions.</li>
 <li>Review the inventory for changes and pending configuration updates.</li>
 </ul>
-<p>The interface supports up to 16 devices of each supported type: fans, power-monitoring switches, simple outlets, and dehumidifiers.</p>
+<p>The interface supports up to 16 devices of each supported type: fans, power-monitoring switches, simple outlets, dehumidifiers, and color lights.</p>
 
 <h3>7. Applying Changes</h3>
 <p>Saving a device configuration does not immediately apply it to the running node server. Use the <strong>Restart Node Server</strong> control after saving changes to apply the new configuration.</p>
@@ -579,7 +610,7 @@ Done.</code></pre>
 </section>
 
 <section class="card"><h2>Version</h2>
-<p><strong>Current version: 1.4.9</strong></p>
+<p><strong>Current version: 1.5.0</strong></p>
 <p class="small">Version 1.4.9 adds live device name synchronization and improved manual device polling.</p>
 <p class="small">Version 1.4.7 adds downloadable device DPS JSON diagnostics through the HTTPS configuration interface.</p>
 <p class="small">Version 1.4.3 automatically repairs eisy-ui backup read permissions on existing administrator credential files.</p>

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.0
+
+- Added initial Tuya Type B RGB/CCT smart light support.
+- Added up to 16 independently configured color lights.
+- Added power, brightness, white temperature, hue, saturation,
+  operating mode, countdown timer, and online status controls or reporting.
+- Preserve HSV components when adjusting individual color settings.
+- Added ordered light commands and independent device polling.
+- Added Light selection and automatic detection in the HTML interface.
+- Added Type B DPS validation for light device replacements.
+- Improved device-type preview and dropdown icon updates.
+- Passed simulated functional and profile consistency tests.
+- Physical smart light testing is pending.
+
 ## 1.4.9
 
 - Added Update Name button to synchronize renamed Smart Life devices with IoX.

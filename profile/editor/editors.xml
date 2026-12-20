@@ -59,4 +59,20 @@
   <editor id="dhtempunit"><range uom="25" subset="0-1" nls="DHTEMPUNIT"/></editor>
   <editor id="dhfault"><range uom="56" min="0" max="255" step="1"/></editor>
   <editor id="dhfilter"><range uom="51" min="0" max="100" step="1"/></editor>
+
+  <editor id="lighthue">
+    <range uom="14" min="0" max="360" step="1"/>
+  </editor>
+
+  <editor id="lightmode">
+    <range uom="25" subset="0-4" nls="LIGHTMODE"/>
+  </editor>
+
+  <editor id="lightmodeset">
+    <range uom="25" subset="0-2" nls="LIGHTMODE"/>
+  </editor>
+
+  <editor id="lighttimer">
+    <range uom="58" min="0" max="86400" step="1"/>
+  </editor>
 </editors>

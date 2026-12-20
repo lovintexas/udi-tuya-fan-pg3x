@@ -53,6 +53,28 @@ Supports compatible Smart Life / Tuya dehumidifiers using protocol 3.5 and the d
 
 **Testing status:** DPS mapping and commands have passed simulated tests. Physical dehumidifier communication has not yet been verified.
 
+### RGB / CCT smart lights
+
+Initial support for compatible Tuya Type B color lights using DPS 20–26.
+
+- Power On / Off
+- Brightness: 0–100% in white and color modes
+- White color temperature: 0–100% (warm to cool)
+- Hue: 0–360 degrees
+- Saturation: 0–100%
+- White, Color, and Scene mode selection
+- Music mode status reporting
+- Countdown timer: 0–86400 seconds
+- Online status and manual device polling
+- Automatic light detection through cloud category and DPS analysis
+
+Changing hue or saturation preserves the other color components.
+Setting brightness to zero turns the light off while retaining its settings.
+
+**Testing status:** Simulated functional tests have passed using DPS
+data supplied by an A19 smart bulb owner. Physical hardware testing
+is pending. Other Tuya lighting protocols are not yet supported.
+
 ### Simple On/Off outlets
 
 Supported outlet controls:
@@ -60,11 +82,30 @@ Supported outlet controls:
 - Outlet On / Off
 - Automatic state refresh every 30 seconds
 
-The plugin supports up to 16 devices of each type: ceiling fans, power-monitoring switches, simple On/Off outlets, and dehumidifiers.
+The plugin supports up to 16 devices of each type: ceiling fans, power-monitoring switches, simple On/Off outlets, dehumidifiers, and color lights.
 
 ## Configuration
 
-Devices are configured using PG3x Custom Parameters.
+Configure devices through the plugin's HTML web interface.
+The following Custom Parameter names are provided for reference.
+
+### Color lights
+
+Select Light in the web configuration device-type dropdown.
+Compatible Type B lights can also be identified automatically
+after a successful device connection test.
+
+Configuration parameters:
+
+- `light1_name`
+- `light1_id`
+- `light1_ip`
+- `light1_key`
+- `light1_version`
+
+Additional lights use `light2_*` through `light16_*`.
+The default protocol version is `3.3`. Use the actual protocol
+version reported by the device.
 
 ### Ceiling fans
 
@@ -256,7 +297,7 @@ Configuration is stored in PG3x Custom Parameters rather than in this repository
 
 ## Version
 
-Current version: 1.4.9
+Current version: 1.5.0
 
 Version 1.4.3 automatically repairs backup read permissions on existing HTTPS administrator credential files at web-server startup.
 
@@ -330,7 +371,8 @@ HTTPS is used for browser connections.
 Each device requires five Custom Parameters. Use the `fan1_*` prefix for
 a supported ceiling fan, the `switch1_*` prefix for a supported
 power-monitoring switch, the `outlet1_*` prefix for a supported simple On/Off outlet,
-or the `dehumidifier1_*` prefix for a supported dehumidifier.
+the `dehumidifier1_*` prefix for a supported dehumidifier,
+or the `light1_*` prefix for a compatible color light.
 
 The Device ID and Local Key can be obtained using the TinyTuya setup
 wizard. The Tuya cloud is only needed to obtain this information.
@@ -474,12 +516,16 @@ For a dehumidifier use `dehumidifier1_name`, `dehumidifier1_id`,
 `dehumidifier1_ip`, `dehumidifier1_key`, and `dehumidifier1_version`.
 Additional dehumidifiers use `dehumidifier2_*` through `dehumidifier16_*`.
 
+For a color light use `light1_name`, `light1_id`, `light1_ip`,
+`light1_key`, and `light1_version`.
+Additional lights use `light2_*` through `light16_*`.
+
 After entering or changing the Custom Parameters, save the changes and
 restart the plugin.
 
 ### Important Notes
 
-The `fan*_key`, `switch*_key`, `outlet*_key`, and `dehumidifier*_key` values are security
+The `fan*_key`, `switch*_key`, `outlet*_key`, `dehumidifier*_key`, and `light*_key` values are security
 credentials. Keep your Tuya Local Keys private and do not post them in
 logs, screenshots, support requests, or public repositories.
 

@@ -120,3 +120,32 @@ DHTIMER-2 = 2 Hours
 DHTIMER-3 = 3 Hours
 DHTEMPUNIT-0 = Celsius
 DHTEMPUNIT-1 = Fahrenheit
+
+ND-tuyacolorlight-NAME = Tuya Color Light
+ND-tuyacolorlight-ICON = GenericCtl
+
+ST-tuyacolorlight-ST-NAME = Power
+ST-tuyacolorlight-GV1-NAME = Brightness
+ST-tuyacolorlight-GV2-NAME = White Temperature
+ST-tuyacolorlight-GV3-NAME = Hue
+ST-tuyacolorlight-GV4-NAME = Saturation
+ST-tuyacolorlight-GV5-NAME = Mode
+ST-tuyacolorlight-GV6-NAME = Countdown Timer
+ST-tuyacolorlight-GV7-NAME = Online
+
+CMD-tuyacolorlight-DON-NAME = On
+CMD-tuyacolorlight-DOF-NAME = Off
+CMD-tuyacolorlight-SET_BRIGHTNESS-NAME = Set Brightness
+CMD-tuyacolorlight-SET_COLOR_TEMP-NAME = Set White Temperature
+CMD-tuyacolorlight-SET_HUE-NAME = Set Hue
+CMD-tuyacolorlight-SET_SATURATION-NAME = Set Saturation
+CMD-tuyacolorlight-SET_MODE-NAME = Set Mode
+CMD-tuyacolorlight-SET_TIMER-NAME = Set Countdown Timer
+CMD-tuyacolorlight-QUERY-NAME = Query
+CMD-tuyacolorlight-POLLDEVICE-NAME = Poll Device
+
+LIGHTMODE-0 = White
+LIGHTMODE-1 = Color
+LIGHTMODE-2 = Scene
+LIGHTMODE-3 = Music
+LIGHTMODE-4 = Unknown
